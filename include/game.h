@@ -1,2 +1,4 @@
-#ifdef "GAME_H"
-#def "GAME_H"
+#ifndef GAME_H
+#define GAME_H
+int clamp_int(int value, int min, int max);
+#endif
