@@ -1,1 +1,5 @@
 build/
+.vscode/
+.cache/
+bin/
+collection/aiv-collections/bin/
