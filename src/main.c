@@ -13,12 +13,17 @@ cmake --build build --config Release && build\Release\AP_1945.exe
 #define TFPS 30
 #define WW 640
 #define WH 480
+
+
+#define UIH 80
+#define ISLANDS 3
+
 //sizes -2 e origin-1 rectangle per qualche motivo funziona
 #define S1 30
 #define S2 63
 #define S3 30
 #define S4 48
-#define SPE 4
+#define SPE 5
 #define ANF 3
 #define ANSP 0.2
 
@@ -26,15 +31,21 @@ cmake --build build --config Release && build\Release\AP_1945.exe
 #define ATS 0.2
 #define BS 8
 #define EBS 4
-int bnext = 0;
-int ebnext = 0;
+
 
 
 #define NE 7                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          
 #define ME 10 //MAXENEMIES
 #define fiorellinox 0.04
-#define enemyLife 15
+#define enemyLife 8
 
+static int bnext = 0;
+static int ebnext = 0;
+static bool exbool[ME] = {false};
+static Vector2 ex[ME];
+static float exD[ME];
+static bool gameover = false;
+void whilee(void);
 bool Colliding(Rectangle a, Rectangle b)
 {
     if (a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y){return true;}
@@ -62,7 +73,23 @@ void NextBullet(aiv_vector_t *bullets, bool enemybullet, bool *active, int x , i
     *next += 1;
     NextBullet(bullets,enemybullet,active,x,y);
 }
+void explode(Vector2 pos)
+{
+    for (int i = 0; i< ME; i++)
+    {
+        if (!exbool[i])
+        {
+            exbool[i] = true;
+            ex[i] = pos;
+            exD[i] = 0.0f;
+            break;
+        }
+        
+    }
+    
 
+}
+//__________________________________________________________________________________________________________________________________
 int main ()
 {
     
@@ -72,9 +99,18 @@ int main ()
     SetTargetFPS(TFPS);
     Texture2D atlas = LoadTexture("assets/atlas.png");
     SetTextureFilter(atlas, TEXTURE_FILTER_POINT);
+    
     //backgroundstuff
     Rectangle waterRect =  {267,367,S1,S1};
     int scrolly = 0;
+    int scrolly2 = 0;
+    Rectangle islandRect[ISLANDS] = {{100,499,S2,S2},{165,499,S2,S2},{230,499,S2,S2}};
+    Vector2 startPos[ISLANDS];
+    for (int i = 0; i < ISLANDS;i++)
+    {
+        startPos[i] = (Vector2){GetRandomValue(0 ,WW- S2),GetRandomValue(roundf(-WH*0.5),WH)};
+    }
+
     //player
     Rectangle playerRect = {3,400,S2,S2};
     Vector2 moveTo = {0,0};
@@ -83,8 +119,9 @@ int main ()
     int currentSpeed = playerSpeed;
     char playerAnimationFrame = 0;
     int pLife = 3;
-
-
+    int hp = 100;
+    int score = 0;
+    float blink = 0.0;
 
 
     //ENEMYbullets
@@ -125,6 +162,31 @@ int main ()
     int eLife [ME];
 
 
+    //explosion
+    Rectangle explosionRect = {3,303,S2,S2};
+    //Vector2 ex[ME];
+   // float exD[ME];
+    //bool exbool[ME] = {false};
+    float exTime = 0.1f;
+
+    //AUDIO
+    
+    InitAudioDevice();
+    Music bg = LoadMusicStream("assets/randomMusic.mp3");
+    SetMusicVolume(bg,0.15f);
+    PlayMusicStream(bg);
+    Sound sExplosion = LoadSound("assets/explosion.mp3");
+    SetSoundVolume(sExplosion,0.15);
+    Sound sHurt = LoadSound("assets/hurt.mp3");
+    SetSoundVolume(sHurt,0.25);
+    Sound sHit = LoadSound("assets/hit.mp3");
+    SetSoundVolume(sHit,0.15);
+    Sound sShoot = LoadSound("assets/shoot.mp3");
+    SetSoundVolume(sShoot,0.1);
+
+    
+    //UI
+    Rectangle logo = {704,405,113,56};
     for (int i = 0; i< ME; i++)
     {
         eLife[i] =  enemyLife;
@@ -134,10 +196,10 @@ int main ()
     //int bnext = 0;
     // printf(eLife);
 
-    for (int i = 0; i < ME; i++)
-    {
-        printf("%d",eLife[i]);      
-    }
+    // for (int i = 0; i < ME; i++)
+    // {
+    //     printf("%d",eLife[i]);      
+    // }
 
     for (int i = 0; i < BP; i++)
     {
@@ -147,13 +209,14 @@ int main ()
 
     float deltaTemp = 0.0f;
     float animation = 0.0f;
-
+//................................................................................................................................................................................
     //UPDATE
-    while (!WindowShouldClose())
+    while (!WindowShouldClose() && !gameover)
     {
         
         BeginDrawing();
         ClearBackground(BLUE);
+        UpdateMusicStream(bg);
 
         //DRAW SCROLLING BACKGROUND (WATER,ISLANDS)
         for (int y = -S1; y < WH; y += S1)
@@ -163,10 +226,15 @@ int main ()
                 DrawTexturePro(atlas,waterRect,(Rectangle){x,y+scrolly,S1,S1},(Vector2){0,0},0,WHITE);            
             }           
         }
+        for (int i = 0; i < ISLANDS;i++)
+        {
+            DrawTexturePro(atlas,islandRect[i],(Rectangle){startPos[i].x,startPos[i].y,S2,S2},(Vector2){0,0},0,WHITE);
+        }
         
         //PLAYER
         playerRect.x = 3 + (playerAnimationFrame * (S2 +3));
         DrawTexturePro(atlas,playerRect,(Rectangle){playerPos.x,playerPos.y,S2,S2},(Vector2){0,0},0,WHITE);
+        if (blink > 0){DrawTexturePro(atlas,playerRect,(Rectangle){playerPos.x,playerPos.y,S2,S2},(Vector2){0,0},0,BLACK);blink -= GetFrameTime();}
         moveTo = (Vector2){0,0};
         if (IsKeyDown(KEY_RIGHT)){moveTo.x+=1;}
         if (IsKeyDown(KEY_LEFT)){moveTo.x-=1;}
@@ -178,6 +246,7 @@ int main ()
         {
             NextBullet(&bullets,false, bActive,playerPos.x + S2/3, playerPos.y - 5);
             NextBullet(&bullets,false, bActive,playerPos.x + (S2/3) * 2, playerPos.y - 5);
+            PlaySound(sShoot);
             atc = 0;
             // Vector2 b1 = {playerPos.x + S2/3, playerPos.y - 5};
             // aiv_vector_add(&bullets,&b1);
@@ -235,11 +304,36 @@ int main ()
                 Vector2 b1 = {e->x , e-> y + S2 +5};
                 // aiv_vector_add(&bullets,&b1);
                 // atc = 0;
-                printf("SHOOTING BULLET");
+                //printf("SHOOTING BULLET");
             }
 
 
         }
+        for (int i = 0; i < ME; i++)
+        {
+            if (!exbool[i]) {continue;}
+            int f = (int) (exD[i] / exTime);
+            if (f >= 7){exbool[i] = false; continue;}
+            explosionRect.x = 3 + f * (S2+3);
+            DrawTexturePro(atlas,explosionRect,(Rectangle){ex[i].x,ex[i].y,S2,S2},(Vector2){0,0},0,WHITE);
+            exD[i]+= GetFrameTime();
+        }
+
+        //UI
+        DrawRectangle(0,WH-UIH,WW,UIH,BLACK  );
+        if(blink>0){DrawRectangle(0,WH-UIH,WW,UIH,RED);}
+        DrawRectangle(10,WH-UIH + 10, WW-20,WH-(WH-UIH)-20,BEIGE);
+        for (int i = 0; i < pLife;i++)
+        {
+            DrawTexturePro(atlas,playerRect,(Rectangle){26 + roundf(S2 * i * 0.5),WH - S2 -8 ,S2*0.4,S2*0.4},(Vector2){0,0},0,YELLOW);
+        }
+        DrawRectangle(20,WH-UIH+40,100,16,BLACK);
+        if(blink>0){DrawRectangle(20,WH-UIH+40,100,16,RED);}
+        DrawRectangle(20,WH-UIH+40,hp,16,GREEN);
+        DrawText("Score:",150,WH-UIH+24,32,BLACK);
+        DrawText(TextFormat("%d",score),260,WH-UIH+24,32,BLACK);
+        DrawTexturePro(atlas,logo,(Rectangle){WW-120,WH-69,115,58},(Vector2){0,0},0,WHITE);
+        
       
 
         //--------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -259,7 +353,18 @@ int main ()
 
             //BACKGROUND Y SCROLLING
             scrolly += 1;
-            if (scrolly>S1){scrolly = 0;}     
+            if (scrolly>=S1){scrolly = 0;}     
+            //scrolly2 +=1;
+
+            for (int i = 0; i < ISLANDS;i++)
+            {
+                startPos[i].y += 1;
+                if (startPos[i].y > WH)
+                {
+                    startPos[i].y = GetRandomValue(-S2,-WH *0.2);
+                    startPos[i].x = GetRandomValue(0,WW-S2);
+                }
+            }
             
             currentSpeed = playerSpeed + (int)roundf(playerSpeed/4);
             //MOVEMENTS
@@ -272,7 +377,7 @@ int main ()
             if (playerPos.x > WW - S2) {playerPos.x = WW -S2;}
             if (playerPos.x < 0) {playerPos.x = 0;}
             if (playerPos.y < 0) {playerPos.y = 0;}
-            if (playerPos.y > WH - S2) {playerPos.y = WH -S2;}
+            if (playerPos.y > WH - S2-UIH) {playerPos.y = WH -S2-UIH;}
 
             //BULLETs
             for (size_t i = 0; i < bullets.count; i++)
@@ -290,9 +395,11 @@ int main ()
                     if (Colliding(bulletHitBox,(Rectangle){e->x,e->y,S2,S2}))
                     {
                         eLife[ii]--;
+                        PlaySound(sHit);
+                        score+= 25;
                         bActive[i] = false;
                         fiorellino[ii] = fiorellinox;                                                                                   //fiorellino
-                        if (eLife[ii]<=0){e->y = -200;eLife[ii]=enemyLife;}                        
+                        if (eLife[ii]<=0){eLife[ii]=enemyLife;score+= 300; PlaySound(sExplosion);explode(*e);e->y = -200;}                    
                         //printf("AOOO");
                     }
 
@@ -323,15 +430,29 @@ int main ()
                 // }
                 //Vector2 *e = aiv_vector_at(&player,ii);
                 Rectangle bulletHitBox = (Rectangle){b->x +4  - S3 * 0.3,b->y - S3 * 0.3,S3 * 0.3,S3 * 0.3};
-                DrawRectangleLinesEx(bulletHitBox,2,RED);
+                //DrawRectangleLinesEx(bulletHitBox,2,RED);
                     // DrawRectangleLinesEx((Rectangle){e->x,e->y,S2,S2},2,BLUE);
                 if (Colliding(bulletHitBox,(Rectangle){playerPos.x,playerPos.y,S2,S2}))
                     {
-                        pLife--;
+                        hp-= 25;
+                        PlaySound(sHurt);
+                        blink = fiorellinox*1.5;
+                        if (hp<=0)
+                        {
+                            pLife--;
+                            hp = 100;
+                        }
+                        
                         ebActive[i] = false;
-                        //fiorellino[ii] = fiorellinox;                                                                                   //fiorellino
+                        //fiorellino[ii] = fiorellinox; 
                         //if (eLife[ii]<=0){e->y = -200;eLife[ii]=enemyLife;}  
-                        if (pLife <= 0){printf("GAMEOVER");}                      
+                        if (pLife <= 0)
+                        {
+                            printf("GAMEOVER");
+                            gameover = true;
+                            
+                            //whilee();                                                                                                   hard mode
+                        }                      
                         //printf("AOOO");
                     }
 
@@ -378,10 +499,12 @@ int main ()
                 playerAnimationFrame += 1;
                 if (playerAnimationFrame >= ANF){playerAnimationFrame = 0;}               
             }
+            
         }
         //DrawText("HELLOWORLD",30,30,20,GREEN);
         EndDrawing();
     }
+    EndDrawing();
     aiv_vector_destroy(&bullets);
     aiv_vector_destroy(&eBullets);
     aiv_vector_destroy(&enemies);
@@ -402,7 +525,7 @@ void whilee()
         while(true)
         {
             whilee();
-            printf("ramranch1");
+            printf("whilee()");
         }
     }
 }
